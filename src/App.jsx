@@ -4,12 +4,13 @@ import Swal from 'sweetalert2';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
 import InicioJefe from './pages/InicioJefe.jsx';
-import Pedidos from './pages/Pedidos.jsx';
+import Pedidos from './pages/pedidos.jsx';
 import Proveedores from './pages/Proveedores.jsx';
-import Inventario from './pages/Inventario.jsx';
+import Inventario from './pages/inventario.jsx';
 import GestionClientes from './pages/GestionClientes.jsx';
+import GestionUsuarios from './pages/GestionUsuarios.jsx';
 
-import ProteccionPaginas from './components/RutasProtegidas.jsx';
+import RutasProtegidas from './components/RutasProtegidas.jsx';
 
 
 
@@ -221,43 +222,53 @@ function App() {
       <Route
         path="/Inicio"
         element={
-          <ProteccionPaginas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
+          <RutasProtegidas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
             <InicioJefe />
-          </ProteccionPaginas>
+          </RutasProtegidas>
         }
       />
       <Route
         path="/Pedidos"
         element={
-          <ProteccionPaginas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
+          <RutasProtegidas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
             <Pedidos />
-          </ProteccionPaginas>
+          </RutasProtegidas>
         }
       />
       <Route
         path="/ProveedoresGestion"
         element={
-          <ProteccionPaginas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
+          <RutasProtegidas rolesPermitidos={['SUPER_ADMIN', 'admin']}>
             <Proveedores />
-          </ProteccionPaginas>
+          </RutasProtegidas>
         }
       />
       <Route
         path="/Inventario"
         element={
-          <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
+          <RutasProtegidas rolesPermitidos={['ADMINISTRATIVO']}>
             <Inventario />
-          </ProteccionPaginas>
+          </RutasProtegidas>
         }
       />
       <Route
         path="/GestionClientes"
         element={
-          <ProteccionPaginas rolesPermitidos={['AUXILIAR']}>
+          <RutasProtegidas rolesPermitidos={['AUXILIAR']}>
             <GestionClientes />
-          </ProteccionPaginas>
+          </RutasProtegidas>
         }
       />
+
+      <Route
+        path="/gestion-usuarios"
+        element={
+          <RutasProtegidas rolesPermitidos={['SUPER_ADMIN']}>
+            <GestionUsuarios />
+          </RutasProtegidas>
+        }
+      />
+
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

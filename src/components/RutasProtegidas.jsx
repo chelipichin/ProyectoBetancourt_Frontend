@@ -1,18 +1,24 @@
+
 import { Navigate } from 'react-router-dom';
 
 function RutasProtegidas({ children, rolesPermitidos }) {
   const token = sessionStorage.getItem('token');
   const rol = sessionStorage.getItem('role');
+  const expiresAt = sessionStorage.getItem('expiresAt');
 
-  console.log('GUARDA:', { token, rol, rolesPermitidos });
-
+  // Verificar que exista el token
   if (!token) {
-    console.log('GUARDA: sin token');
     return <Navigate to="/" replace />;
   }
 
+  // Verificar vencimiento de la sesión
+  if (expiresAt && Date.now() >= new Date(expiresAt).getTime()) {
+    sessionStorage.clear();
+    return <Navigate to="/" replace />;
+  }
+
+  // Verificar permisos por rol
   if (rolesPermitidos && !rolesPermitidos.includes(rol)) {
-    console.log('GUARDA: rol no permitido');
     return <Navigate to="/" replace />;
   }
 

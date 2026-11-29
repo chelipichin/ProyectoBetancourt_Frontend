@@ -1,6 +1,9 @@
+
 export function CerrarSesion() {
-  sessionStorage.removeItem('token');
-  sessionStorage.removeItem('role');
-  localStorage.removeItem('token');
-  localStorage.removeItem('role');
+  sessionStorage.clear();
+  localStorage.clear();
+
+  window.location.href = '/';
 }
+
+export default CerrarSesion;

@@ -1,40 +1,57 @@
-const API_URL = 'http://localhost:8080/api/v1/auth';
 
-export async function loginConBackend(correo, password) {
-  const resLogin = await fetch(`${API_URL}/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ correo, password }),
-  });
-
-  if (!resLogin.ok) {
-    throw new Error('Correo o contraseña incorrectos');
-  }
-
-  const { accessToken } = await resLogin.json();
-  localStorage.setItem('token', accessToken);
-
-  const usuario = await obtenerPerfil(accessToken);
-  localStorage.setItem('userRole', usuario.rol);
-  return usuario;
-}
+const API_URL = 'http://localhost:8080/api/auth';
 
 export async function iniciarSesion(correo, password) {
-  return loginConBackend(correo, password);
+  const response = await fetch(`${API_URL}/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      correo,
+      password,
+    }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.mensaje || 'Error al iniciar sesión');
+  }
+
+  // Guardar los datos de la sesión
+  sessionStorage.setItem('token', data.token);
+  sessionStorage.setItem('role', data.role);
+  sessionStorage.setItem('userId', data.id);
+  sessionStorage.setItem('correo', data.correo);
+  sessionStorage.setItem('nombre', data.nombre);
+  sessionStorage.setItem('expiresAt', data.expiresAt);
+
+  return data;
 }
 
-export async function obtenerPerfil(accessToken = localStorage.getItem('token')) {
+export async function obtenerPerfil() {
+  const token = sessionStorage.getItem('token');
+
+  if (!token) {
+    throw new Error('No hay una sesión iniciada');
+  }
+
   const response = await fetch(`${API_URL}/me`, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${token}`,
     },
   });
 
   if (!response.ok) {
-    throw new Error('No autorizado o token inválido');
+    throw new Error('Sesión inválida');
   }
 
-  return response.json();
+  return await response.json();
+}
+
+export function cerrarSesion() {
+  sessionStorage.clear();
+  window.location.href = '/';
 }
