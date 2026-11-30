@@ -1,515 +1,470 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useCallback, useEffect, useState } from 'react';
 import Swal from 'sweetalert2';
-import logoImg from '../assets/logo.png';
-import supraImg from '../assets/supra.png';
-import { useNavigate } from 'react-router-dom';
-import '../css/Clientes.css';
-import { CerrarSesion } from '../utils/CerrarSesion.js';
+import NavbarJefe from '../components/NavbarJefe';
+import {
+  listarUsuarios,
+  crearUsuario,
+  editarUsuario,
+  cambiarRol,
+  cambiarEstado,
+} from '../services/usuarioService';
+import { ROLES_ASIGNABLES, DESCRIPCION_ROL, DOMINIO_CORREO } from '../utils/roles';
+import '../css/proveedores.css'; // mismo estilo oscuro de las demás pantallas
 
-const API_CLIENTES = "http://localhost:8080/api/clientes";
-
-const ICONO_EXITO_SVG = `
-    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
-        <path d="M7 12.5l3 3 7-7" />
-    </svg>
-`;
-
-const EstadoInicialForm = {
-    id: null,
-    vehiculoId: null,
-    cedula: '',
-    nombre: '',
-    apellido: '',
-    telefono: '',
-    correo: '',
-    estado: 'ACTIVO',
-    tipoVehiculo: '',
-    placa: '',
-    marca: '',
-    modelo: '',
-    color: ''
+const FORM_INICIAL = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  password: '',
+  role: 'MECANICO',
+  cargo: '',
 };
 
-function GestionClientes({ alSalir }) {
-    const [clientes, setClientes] = useState([]);
-    const [filasTabla, setFilasTabla] = useState([]);
-    const [formData, setFormData] = useState(EstadoInicialForm);
-    const [mostrarModal, setMostrarModal] = useState(false);
-    const [clienteExistenteBloqueado, setClienteExistenteBloqueado] = useState(null);
-    const [carga, setCarga] = useState(false);
-    const navigate = useNavigate();
+// Misma regla que valida el backend: 12+ caracteres con mayúscula, minúscula y número
+const REGEX_PASSWORD = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{12,128}$/;
 
-    const obtenerConfigAuth = () => {
-        const token = sessionStorage.getItem('token');
-        return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+function GestionUsuarios() {
+  const [usuarios, setUsuarios] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [form, setForm] = useState(FORM_INICIAL);
+  const [editandoId, setEditandoId] = useState(null);
+  const [mostrarModal, setMostrarModal] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+
+  // id del usuario en sesión (se guarda al iniciar sesión): no puede cambiarse su propio rol ni desactivarse
+  const miId = sessionStorage.getItem('userId');
+
+  const cargarUsuarios = useCallback(async () => {
+    try {
+      const data = await listarUsuarios();
+      setUsuarios(data.content || []);
+    } catch (err) {
+      Swal.fire('Error', err.message, 'error');
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  // Carga inicial de la lista
+  useEffect(() => {
+    let cancelado = false;
+    listarUsuarios()
+      .then((data) => {
+        if (!cancelado) setUsuarios(data.content || []);
+      })
+      .catch((err) => Swal.fire('Error', err.message, 'error'))
+      .finally(() => {
+        if (!cancelado) setCargando(false);
+      });
+    return () => {
+      cancelado = true;
     };
+  }, []);
 
-    // Cargar clientes (con sus vehículos anidados) desde Spring Boot
-    const obtenerDatos = async () => {
-        try {
-            const resp = await axios.get(API_CLIENTES, obtenerConfigAuth());
-            const listaClientes = Array.isArray(resp.data) ? resp.data : [];
-            setClientes(listaClientes);
+  // ------------------------------------------------------------ formulario
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
 
-            const filas = [];
-            for (const c of listaClientes) {
-                const listaVehiculos = Array.isArray(c.vehiculos) ? c.vehiculos : [];
-                if (listaVehiculos.length > 0) {
-                    for (const v of listaVehiculos) {
-                        filas.push({
-                            key: `${c.id}-${v.id}`,
-                            cliente: c,
-                            vehiculo: v
-                        });
-                    }
-                }
-            }
-            setFilasTabla(filas);
-        } catch (error) {
-            console.error("Error al cargar clientes desde el backend:", error);
-        }
-    };
+  const cerrarModal = () => {
+    setForm(FORM_INICIAL);
+    setEditandoId(null);
+    setMostrarModal(false);
+  };
 
-    useEffect(() => {
-        obtenerDatos();
-    }, []);
+  const abrirNuevo = () => {
+    setForm(FORM_INICIAL);
+    setEditandoId(null);
+    setMostrarModal(true);
+  };
 
-    const handleChange = (e) => {
-        const { id, value } = e.target;
+  const abrirEditar = (u) => {
+    setEditandoId(u.id);
+    setForm({
+      ...FORM_INICIAL,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      email: u.email,
+      phone: u.phone || '',
+      role: u.role,
+    });
+    setMostrarModal(true);
+  };
 
-        if (id === 'cedula' && formData.id === null) {
-            setFormData(prev => ({ ...prev, [id]: value }));
+  function validar() {
+    if (form.firstName.trim().length < 2 || form.lastName.trim().length < 2) {
+      return 'El nombre y el apellido deben tener al menos 2 caracteres.';
+    }
+    if (!form.email.trim().toLowerCase().endsWith(DOMINIO_CORREO)) {
+      return `El correo debe pertenecer al dominio ${DOMINIO_CORREO} del taller.`;
+    }
+    if (!editandoId) {
+      if (!REGEX_PASSWORD.test(form.password)) {
+        return 'La contraseña debe tener mínimo 12 caracteres, con mayúscula, minúscula y número.';
+      }
+      if (form.cargo.trim() && form.cargo.trim().length < 2) {
+        return 'El cargo debe tener al menos 2 caracteres.';
+      }
+    }
+    return null;
+  }
 
-            if (value.trim() !== '') {
-                const encontrado = clientes.find(c => String(c.cedula) === value.trim());
+  async function guardarUsuario(e) {
+    e.preventDefault();
 
-                if (encontrado) {
-                    setFormData(prev => ({
-                        ...prev,
-                        nombre: encontrado.nombre || '',
-                        apellido: encontrado.apellido || '',
-                        telefono: encontrado.telefono || '',
-                        correo: encontrado.correo || '',
-                        estado: encontrado.estado || 'ACTIVO'
-                    }));
-                    setClienteExistenteBloqueado(encontrado);
-                } else {
-                    setClienteExistenteBloqueado(null);
-                }
-            } else {
-                setClienteExistenteBloqueado(null);
-            }
-        } else {
-            setFormData(prev => ({ ...prev, [id]: value }));
-        }
-    };
-
-    const abrirNuevoRegistro = () => {
-        setFormData(EstadoInicialForm);
-        setClienteExistenteBloqueado(null);
-        setMostrarModal(true);
-    };
-
-    const abrirEdicion = (cliente, vehiculoAsociado) => {
-        setFormData({
-            id: cliente.id,
-            vehiculoId: vehiculoAsociado ? vehiculoAsociado.id : null,
-            cedula: cliente.cedula || '',
-            nombre: cliente.nombre || '',
-            apellido: cliente.apellido || '',
-            telefono: cliente.telefono || '',
-            correo: cliente.correo || '',
-            estado: cliente.estado || 'ACTIVO',
-            tipoVehiculo: vehiculoAsociado ? vehiculoAsociado.tipoVehiculo || '' : '',
-            placa: vehiculoAsociado ? vehiculoAsociado.placa || '' : '',
-            marca: vehiculoAsociado ? vehiculoAsociado.marca || '' : '',
-            modelo: vehiculoAsociado ? vehiculoAsociado.modelo || '' : '',
-            color: vehiculoAsociado ? vehiculoAsociado.color || '' : ''
-        });
-        setClienteExistenteBloqueado(null);
-        setMostrarModal(true);
-    };
-
-    const cerrarModal = () => {
-        setMostrarModal(false);
-        setClienteExistenteBloqueado(null);
-        setFormData(EstadoInicialForm);
-    };
-
-    const guardarCliente = async (e) => {
-        e.preventDefault();
-        if (carga) return;
-
-        const placaNormalizada = formData.placa ? formData.placa.trim().toUpperCase() : '';
-
-        // Validar si la placa ya existe en otro vehículo registrado
-        const existePlaca = filasTabla.some(
-            ({ vehiculo }) =>
-                vehiculo &&
-                vehiculo.placa &&
-                placaNormalizada &&
-                vehiculo.placa.toUpperCase() === placaNormalizada &&
-                vehiculo.id !== formData.vehiculoId
-        );
-
-        if (existePlaca) {
-            Swal.fire("Atención", "Ya existe un vehículo registrado con esta placa.", "warning");
-            return;
-        }
-
-        setCarga(true);
-
-        const payload = {
-            cedula: formData.cedula,
-            nombre: formData.nombre,
-            apellido: formData.apellido,
-            telefono: formData.telefono,
-            correo: formData.correo,
-            estado: formData.estado || 'ACTIVO',
-            tipoVehiculo: formData.tipoVehiculo,
-            placa: placaNormalizada,
-            marca: formData.marca,
-            modelo: formData.modelo,
-            color: formData.color
-        };
-
-        try {
-            const config = obtenerConfigAuth();
-
-            if (formData.id === null) {
-                await axios.post(API_CLIENTES, payload, config);
-                Swal.fire({
-                    title: "Registro Guardado",
-                    text: "Cliente y vehículo registrados correctamente.",
-                    iconHtml: ICONO_EXITO_SVG
-                });
-            } else {
-                await axios.put(`${API_CLIENTES}/${formData.id}`, payload, config);
-                Swal.fire({
-                    title: "Registro Actualizado",
-                    text: "Datos actualizados correctamente.",
-                    iconHtml: ICONO_EXITO_SVG
-                });
-            }
-
-            await obtenerDatos();
-            cerrarModal();
-        } catch (error) {
-            console.error("Error al guardar en el backend:", error.response?.status, error.response?.data, error.message);
-            Swal.fire("Error", "No se pudo procesar el registro.", "error");
-        } finally {
-            setCarga(false);
-        }
-    };
-
-    const eliminarRegistro = async (cliente, vehiculo) => {
-        if (carga) return;
-
-        const confirmacion = await Swal.fire({
-            title: "¿Eliminar vehículo?",
-            text: `¿Deseas eliminar el vehículo con placa ${vehiculo?.placa || ''} de ${cliente.nombre || ''} ${cliente.apellido || ''}?`,
-            icon: "warning",
-            showCancelButton: true,
-            confirmButtonText: "Sí, eliminar",
-            cancelButtonText: "Cancelar"
-        });
-
-        if (!confirmacion.isConfirmed) return;
-
-        setCarga(true);
-        try {
-            const config = obtenerConfigAuth();
-
-            if (vehiculo?.id) {
-                await axios.delete(`http://localhost:8080/api/vehiculos/${vehiculo.id}`, config);
-            }
-
-            const vehiculosRestantes = filasTabla.filter(
-                fila => fila.cliente.id === cliente.id && fila.vehiculo?.id !== vehiculo?.id
-            );
-
-            if (vehiculosRestantes.length === 0 && cliente?.id) {
-                await axios.delete(`${API_CLIENTES}/${cliente.id}`, config);
-            }
-
-            Swal.fire({
-                title: "Eliminado",
-                text: "El registro fue eliminado.",
-                iconHtml: ICONO_EXITO_SVG
-            });
-            await obtenerDatos();
-        } catch (error) {
-            console.error("Error al eliminar el registro:", error.response?.status, error.response?.data, error.message);
-            Swal.fire("Error", "No se pudo eliminar el registro.", "error");
-        } finally {
-            setCarga(false);
-        }
-    };
-
-    function logout() {
-        CerrarSesion();
-        navigate('/', { replace: true });
+    const problema = validar();
+    if (problema) {
+      Swal.fire('Revisa los datos', problema, 'warning');
+      return;
     }
 
-    return (
-        <div className="dashboard-layout">
-            <aside className="sidebar offcanvas">
-                <div className="sidebar-logo">
-                    <img src={logoImg} alt="Logo Taller" />
-                    <div className="sidebar-brand-text">
-                        <h2>Taller De Betancourt</h2>
-                        <p>Gestión de Clientes</p>
-                    </div>
-                </div>
-                <nav className="sidebar-menu">
-                    <a href="#gestion-clientes" className="active">
-                        <i className="fa-regular fa-user"></i>
-                        <span>Gestion Clientes</span>
-                    </a>
-                    <button type="button" className="btn-cerrar-sesion" onClick={logout} title="Cerrar Sesión">
-                        <i className="fa-solid fa-right-from-bracket"></i>
-                        <span>Cerrar Sesión</span>
-                    </button>
-                </nav>
-            </aside>
+    setGuardando(true);
+    try {
+      const correo = form.email.trim().toLowerCase();
 
-            <main className="dashboard-main">
-                <header className="topbar">
-                    <div>
-                        <p>Bienvenido</p>
-                    </div>
-                    <div className="inventario-info">
-                        <i className="fa-regular fa-user"></i>
-                        <span>Gestión de Clientes</span>
-                    </div>
-                </header>
+      if (editandoId) {
+        await editarUsuario(editandoId, {
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: correo,
+          phone: form.phone.trim(),
+        });
+        Swal.fire('Actualizado', 'Usuario actualizado correctamente', 'success');
+      } else {
+        await crearUsuario({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: correo,
+          phone: form.phone.trim() || undefined,
+          password: form.password,
+          role: form.role,
+          // El cargo viaja en el perfil de empleado (si no se escribe, el backend pone uno según el rol)
+          ...(form.cargo.trim() ? { employeeProfile: { jobTitle: form.cargo.trim() } } : {}),
+        });
+        Swal.fire('Registrado', `Usuario ${correo} creado correctamente`, 'success');
+      }
 
-                <div className="contenedor-principal">
-                    <div className="header mb-4 d-flex justify-content-between align-items-center">
-                        <div>
-                            <h2>Gestión y Registro de Clientes</h2>
-                        </div>
-                        <img src={supraImg} className="carro" alt="Vehículo decorativo" />
-                    </div>
+      cerrarModal();
+      await cargarUsuarios();
+    } catch (err) {
+      Swal.fire('No se pudo guardar', err.message, 'error');
+    } finally {
+      setGuardando(false);
+    }
+  }
 
-                    <section className="panel tabla">
-                        <div className="cabecera-tabla d-flex justify-content-between align-items-center mb-3">
-                            <div>
-                                <h2>Clientes y Vehículos</h2>
-                            </div>
-                            <button className="btn btn-taller" onClick={abrirNuevoRegistro} disabled={carga}>
-                                <i className="fa-solid fa-plus"></i> Nuevo Cliente / Vehículo
-                            </button>
-                        </div>
+  // ------------------------------------------------------------ roles y estado
+  async function actualizarRol(u, nuevoRol) {
+    if (nuevoRol === u.role) return;
 
-                        <div className="table-responsive">
-                            <table id="tablaUsuarios" className="table align-middle table-dark table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Cédula</th>
-                                        <th>Propietario</th>
-                                        <th>Teléfono / Correo</th>
-                                        <th>Vehículo</th>
-                                        <th>Placa</th>
-                                        <th>Detalles Vehículo</th>
-                                        <th>Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filasTabla.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="7" className="text-center text-muted py-4">
-                                                No hay vehículos registrados en el sistema.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filasTabla.map(({ key, cliente, vehiculo }) => (
-                                            <tr key={key}>
-                                                <td>
-                                                    <span className="badge bg-dark text-white-50 font-monospace">
-                                                        {cliente.cedula || 'N/A'}
-                                                    </span>
-                                                </td>
-                                                <td>{cliente.nombre} {cliente.apellido}</td>
-                                                <td>
-                                                    <div className="small">
-                                                        <i className="fa-solid fa-phone text-muted me-1"></i> {cliente.telefono}
-                                                    </div>
-                                                    <div className="small correo-tabla">
-                                                        <i className="fa-solid fa-envelope me-1"></i> {cliente.correo}
-                                                    </div>
-                                                </td>
-                                                <td><span className="badge bg-secondary">{vehiculo.tipoVehiculo}</span></td>
-                                                <td>
-                                                    <span className="badge bg-warning text-dark font-monospace" style={{ letterSpacing: '1px' }}>
-                                                        {vehiculo.placa ? vehiculo.placa.toUpperCase() : ''}
-                                                    </span>
-                                                </td>
-                                                <td className="small text-white-50">
-                                                    {vehiculo.marca} {vehiculo.modelo} ({vehiculo.color})
-                                                </td>
-                                                <td>
-                                                    <button className="btn btn-sm btn-outline-info me-1" onClick={() => abrirEdicion(cliente, vehiculo)} disabled={carga}>
-                                                        <i className="fa-solid fa-pen"></i>
-                                                    </button>
-                                                    <button className="btn btn-sm btn-outline-danger" onClick={() => eliminarRegistro(cliente, vehiculo)} disabled={carga}>
-                                                        <i className="fa-solid fa-trash"></i>
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
+    const confirmacion = await Swal.fire({
+      title: '¿Cambiar el rol?',
+      text: `${u.firstName} ${u.lastName} pasará de ${u.role} a ${nuevoRol} (${DESCRIPCION_ROL[nuevoRol] || ''}).`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, cambiar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!confirmacion.isConfirmed) return;
 
-                    {mostrarModal && (
-                        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }} tabIndex="-1">
-                            <div className="modal-dialog modal-dialog-centered modal-lg-custom">
-                                <div className="modal-content">
-                                    <div className="modal-header border-0">
-                                        <h2 className="modal-title w-100 text-center">
-                                            {formData.id ? "Modificar Registro" : "Nuevo Registro de Cliente / Vehículo"}
-                                        </h2>
-                                        <button type="button" className="btn-close" onClick={cerrarModal}></button>
-                                    </div>
+    try {
+      await cambiarRol(u.id, nuevoRol);
+      await cargarUsuarios();
+      Swal.fire('Rol actualizado', 'El nuevo rol se aplica desde su siguiente acción en el sistema.', 'success');
+    } catch (err) {
+      Swal.fire('No se pudo cambiar el rol', err.message, 'error');
+    }
+  }
 
-                                    <div className="modal-body">
-                                        <form onSubmit={guardarCliente}>
-                                            <div className="row">
-                                                <div className="col-md-6 mb-3">
-                                                    <div className="seccion-titulo-modal">Datos del propietario</div>
+  async function actualizarEstado(u) {
+    const activar = !u.isActive;
 
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Cédula:</label>
-                                                        <input
-                                                            type="number"
-                                                            id="cedula"
-                                                            className="form-control"
-                                                            placeholder="Cédula de ciudadanía"
-                                                            value={formData.cedula}
-                                                            onChange={handleChange}
-                                                            required
-                                                        />
-                                                    </div>
+    const confirmacion = await Swal.fire({
+      title: activar ? '¿Activar usuario?' : '¿Desactivar usuario?',
+      text: activar
+        ? `${u.firstName} ${u.lastName} podrá iniciar sesión nuevamente.`
+        : `${u.firstName} ${u.lastName} no podrá iniciar sesión y perderá el acceso inmediatamente.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: activar ? 'Activar' : 'Desactivar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!confirmacion.isConfirmed) return;
 
-                                                    {clienteExistenteBloqueado && (
-                                                        <div className="alert alert-info py-2 small mb-3">
-                                                            <i className="fa-solid fa-circle-info me-1"></i>
-                                                            Cliente existente detectado. Sus datos serán autocompletados.
-                                                        </div>
-                                                    )}
+    try {
+      await cambiarEstado(u.id, activar);
+      await cargarUsuarios();
+    } catch (err) {
+      Swal.fire('No se pudo cambiar el estado', err.message, 'error');
+    }
+  }
 
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Nombre:</label>
-                                                        <input
-                                                            type="text"
-                                                            id="nombre"
-                                                            className="form-control"
-                                                            placeholder="Nombres"
-                                                            value={formData.nombre}
-                                                            onChange={handleChange}
-                                                            disabled={clienteExistenteBloqueado !== null}
-                                                            required
-                                                        />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Apellido:</label>
-                                                        <input
-                                                            type="text"
-                                                            id="apellido"
-                                                            className="form-control"
-                                                            placeholder="Apellidos"
-                                                            value={formData.apellido}
-                                                            onChange={handleChange}
-                                                            disabled={clienteExistenteBloqueado !== null}
-                                                            required
-                                                        />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Teléfono:</label>
-                                                        <input
-                                                            type="tel"
-                                                            id="telefono"
-                                                            className="form-control"
-                                                            placeholder="Número de celular"
-                                                            value={formData.telefono}
-                                                            onChange={handleChange}
-                                                            disabled={clienteExistenteBloqueado !== null}
-                                                            required
-                                                        />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Correo Electrónico:</label>
-                                                        <input
-                                                            type="email"
-                                                            id="correo"
-                                                            className="form-control"
-                                                            placeholder="correo@ejemplo.com"
-                                                            value={formData.correo}
-                                                            onChange={handleChange}
-                                                            disabled={clienteExistenteBloqueado !== null}
-                                                            required
-                                                        />
-                                                    </div>
-                                                </div>
+  const activos = usuarios.filter((u) => u.isActive).length;
 
-                                                <div className="col-md-6 mb-3">
-                                                    <div className="seccion-titulo-modal">Datos del vehículo</div>
-
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Tipo de vehículo:</label>
-                                                        <select id="tipoVehiculo" className="form-select" value={formData.tipoVehiculo} onChange={handleChange} required>
-                                                            <option value="">Seleccione un tipo</option>
-                                                            <option value="Automóvil">Automóvil</option>
-                                                            <option value="Camioneta">Camioneta</option>
-                                                            <option value="Motocicleta">Motocicleta</option>
-                                                            <option value="Camión">Camión</option>
-                                                        </select>
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Placa:</label>
-                                                        <input type="text" id="placa" className="form-control" placeholder="Ej: ABC123" value={formData.placa} onChange={handleChange} required />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Marca:</label>
-                                                        <input type="text" id="marca" className="form-control" placeholder="Ej: Chevrolet" value={formData.marca} onChange={handleChange} required />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Modelo:</label>
-                                                        <input type="text" id="modelo" className="form-control" placeholder="Ej: 2024" value={formData.modelo} onChange={handleChange} required />
-                                                    </div>
-                                                    <div className="mb-3">
-                                                        <label className="form-label text-white-50">Color:</label>
-                                                        <input type="text" id="color" className="form-control" placeholder="Ej: Negro" value={formData.color} onChange={handleChange} required />
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="row mt-3">
-                                                <div className="col-12">
-                                                    <button type="submit" className="btn btn-taller w-100 py-2" disabled={carga}>
-                                                        {carga
-                                                            ? "Guardando..."
-                                                            : formData.id
-                                                                ? "Actualizar Cambios"
-                                                                : (clienteExistenteBloqueado ? "Asociar Nuevo Vehículo" : "Guardar Registro")}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </main>
+  return (
+    <>
+      <NavbarJefe />
+      <div className="page-proveedores">
+        <div className="encabezado d-flex align-items-center gap-3 p-3">
+          <div>
+            <h2>Gestión de Usuarios y Roles</h2>
+            <h5>Colaboradores del taller con acceso al sistema</h5>
+          </div>
         </div>
-    );
+
+        <div className="busquedar container-fluid px-0">
+          <div className="contenedor-cards row g-3 mb-4">
+            <div className="col-md-4">
+              <div className="card p-3">
+                <span>Total usuarios</span>
+                <h2 className="mt-2">{usuarios.length}</h2>
+              </div>
+            </div>
+            <div className="col-md-4">
+              <div className="card p-3">
+                <span>Activos</span>
+                <h2 className="mt-2 text-success">{activos}</h2>
+              </div>
+            </div>
+            <div className="col-md-4">
+              <div className="card p-3">
+                <span>Inactivos</span>
+                <h2 className="mt-2 text-danger">{usuarios.length - activos}</h2>
+              </div>
+            </div>
+          </div>
+
+          <div className="tabla-contenedor">
+            <div className="card shadow p-3">
+              <div className="card-header bg-transparent border-0 d-flex justify-content-between align-items-center px-0 mb-3">
+                <h3 className="mb-0 text-white">Listado de Usuarios</h3>
+                <button className="btn btn-registrar" onClick={abrirNuevo}>
+                  <i className="fa-solid fa-plus"></i> Registrar Usuario
+                </button>
+              </div>
+
+              <div className="table-responsive">
+                <table className="table table-hover nowrap w-100">
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Correo</th>
+                      <th>Cargo</th>
+                      <th>Rol de acceso</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cargando && (
+                      <tr>
+                        <td colSpan="6" className="text-center">Cargando usuarios...</td>
+                      </tr>
+                    )}
+                    {!cargando && usuarios.length === 0 && (
+                      <tr>
+                        <td colSpan="6" className="text-center">No hay usuarios registrados</td>
+                      </tr>
+                    )}
+                    {usuarios.map((u) => {
+                      const esSuperAdmin = u.role === 'SUPER_ADMIN';
+                      const soyYo = String(u.id) === miId;
+                      const opcionesRol = ROLES_ASIGNABLES.includes(u.role)
+                        ? ROLES_ASIGNABLES
+                        : [u.role, ...ROLES_ASIGNABLES];
+
+                      return (
+                        <tr key={u.id}>
+                          <td>
+                            {u.firstName} {u.lastName} {soyYo && <small>(tú)</small>}
+                          </td>
+                          <td>{u.email}</td>
+                          <td>{u.cargo || 'Sin cargo'}</td>
+                          <td style={{ minWidth: '190px' }}>
+                            <select
+                              className="form-select form-select-sm"
+                              value={u.role}
+                              onChange={(e) => actualizarRol(u, e.target.value)}
+                              disabled={esSuperAdmin || soyYo || !u.isActive}
+                              title={DESCRIPCION_ROL[u.role]}
+                            >
+                              {opcionesRol.map((r) => (
+                                <option key={r} value={r}>{r}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <span className={u.isActive ? 'badge bg-success' : 'badge bg-danger'}>
+                              {u.isActive ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              className="btn btn-sm btn-warning me-2"
+                              onClick={() => abrirEditar(u)}
+                              disabled={esSuperAdmin}
+                              title="Editar datos"
+                            >
+                              <i className="fa-solid fa-pen"></i>
+                            </button>
+                            <button
+                              className={`btn btn-sm ${u.isActive ? 'btn-danger' : 'btn-success'}`}
+                              onClick={() => actualizarEstado(u)}
+                              disabled={esSuperAdmin || soyYo}
+                            >
+                              {u.isActive ? 'Desactivar' : 'Activar'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Qué puede hacer cada rol (coincide con la configuración de seguridad del backend) */}
+          <div className="card shadow p-3 mt-4">
+            <h4 className="text-white mb-3">Roles y permisos</h4>
+            <div className="table-responsive">
+              <table className="table mb-0">
+                <thead>
+                  <tr>
+                    <th>Rol</th>
+                    <th>Acceso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(DESCRIPCION_ROL).map(([rol, descripcion]) => (
+                    <tr key={rol}>
+                      <td>{rol}</td>
+                      <td>{descripcion}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Modal para registrar / editar */}
+        {mostrarModal && (
+          <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content text-bg-dark border-secondary">
+                <div className="modal-header">
+                  <h5 className="modal-title">{editandoId ? 'Editar Usuario' : 'Registrar Usuario'}</h5>
+                  <button type="button" className="btn-close btn-close-white" onClick={cerrarModal}></button>
+                </div>
+
+                <form onSubmit={guardarUsuario}>
+                  <div className="modal-body">
+                    <div className="row g-2">
+                      <div className="col-md-6">
+                        <input
+                          type="text"
+                          name="firstName"
+                          className="form-control"
+                          placeholder="Nombre"
+                          value={form.firstName}
+                          onChange={handleChange}
+                        />
+                      </div>
+                      <div className="col-md-6">
+                        <input
+                          type="text"
+                          name="lastName"
+                          className="form-control"
+                          placeholder="Apellido"
+                          value={form.lastName}
+                          onChange={handleChange}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-2">
+                      <input
+                        type="email"
+                        name="email"
+                        className="form-control"
+                        placeholder={`correo${DOMINIO_CORREO}`}
+                        value={form.email}
+                        onChange={handleChange}
+                      />
+                      <small className="text-secondary">Solo correos del dominio {DOMINIO_CORREO}</small>
+                    </div>
+
+                    <div className="mt-2">
+                      <input
+                        type="text"
+                        name="phone"
+                        className="form-control"
+                        placeholder="Teléfono (opcional)"
+                        value={form.phone}
+                        onChange={handleChange}
+                      />
+                    </div>
+
+                    {!editandoId && (
+                      <>
+                        <div className="mt-2">
+                          <input
+                            type="password"
+                            name="password"
+                            className="form-control"
+                            placeholder="Contraseña"
+                            autoComplete="new-password"
+                            value={form.password}
+                            onChange={handleChange}
+                          />
+                          <small className="text-secondary">
+                            Mínimo 12 caracteres, con mayúscula, minúscula y número. Se guarda cifrada.
+                          </small>
+                        </div>
+
+                        <div className="mt-2">
+                          <select name="role" className="form-select" value={form.role} onChange={handleChange}>
+                            {ROLES_ASIGNABLES.map((r) => (
+                              <option key={r} value={r}>
+                                {r} — {DESCRIPCION_ROL[r]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="mt-2">
+                          <input
+                            type="text"
+                            name="cargo"
+                            className="form-control"
+                            placeholder="Cargo (opcional, ej. Mecánico de motor)"
+                            value={form.cargo}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-secondary" onClick={cerrarModal}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className="btn btn-registrar" disabled={guardando}>
+                      {guardando ? 'Guardando...' : 'Guardar'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
 
-export default GestionClientes;
+export default GestionUsuarios;

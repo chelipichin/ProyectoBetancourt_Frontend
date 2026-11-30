@@ -88,7 +88,7 @@ async function crearCuenta(e) {
   return (
     <div className="container mt-4">
       <h2>Gestión de usuarios</h2>
-//____________prueva para agregar lo que su va mostrar //
+//____________es una pruevita esta en desarollo 🤣😭😭😭 //
 
 
       {error && (

@@ -1,3 +1,9 @@
+export {
+  cerrarSesionPorExpiracion,
+  haySesionValida,
+  msRestantes,
+} from './CerrarSesion.js';
+
 export function verificarSesion() {
   const token = sessionStorage.getItem('token');
   const expiresAt = sessionStorage.getItem('expiresAt');
