@@ -180,6 +180,7 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
         headers: getAuthHeaders()
       });
       await consultarP();
+      window.__refrescarMovimientosInventario?.();
 
       if (onRegistrarMovimiento) {
         onRegistrarMovimiento(
