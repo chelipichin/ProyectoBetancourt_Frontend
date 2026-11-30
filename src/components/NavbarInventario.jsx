@@ -27,7 +27,7 @@ function NavbarInventario() {
           </li>
         </button>
 
-        <button className='btn text-start text-white w-100'>
+       <button className='btn text-start text-white w-100'>
           <li className="nav-item">
             <NavLink className="nav-link" to="/Movimientos_Inventario">Movimientos</NavLink>
           </li>

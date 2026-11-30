@@ -70,6 +70,7 @@ function Landing() {
         setMensaje('Error al conectar con el servidor');
       }
       console.error(error);
+      
     }
 
 

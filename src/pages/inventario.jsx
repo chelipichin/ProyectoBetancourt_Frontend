@@ -3,7 +3,7 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import '../css/Inventario.css';
 import NavbarInventario from '../components/NavbarInventario';
-import { construirMovimientoPorAccionProducto } from './Movimientos_Inventario';
+
 
 const API_URL = "http://localhost:8080/api/v1/productos";
 
