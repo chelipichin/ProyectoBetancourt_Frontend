@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, NavLink } from 'react-router-dom';
 import logo from '../assets/logo.png';
 import { CerrarSesion } from '../utils/CerrarSesion.js';
 
@@ -17,19 +17,18 @@ function NavbarInventario({ setVistaActual }) {
         <h2>Taller De Betancourt</h2>
         <p>Gestión De Inventarios</p>
       </div>
-      <nav className="sidebar-menu">
-        <button
-          onClick={() => setVistaActual && setVistaActual('Inventario')}
-          className="btn text-start text-white w-100"
-        >
-          <i className="fa-solid fa-boxes-stacked"></i> Inventario
-        </button>
-
+      <li className="nav-item">
+        <NavLink className="nav-link" to="/Inventario">Inventario</NavLink>
+      </li>
+      <li className="nav-item">
+        <NavLink className="nav-link" to="/Movimientos_Inventarios">Movimientos</NavLink>
+      </li>
+      <li>
         <button className="btn btn-login-nav" onClick={logout}>
           Cerrar Sesion
         </button>
-      </nav>
-    </aside>
+      </li>
+    </aside >
   );
 }
 
