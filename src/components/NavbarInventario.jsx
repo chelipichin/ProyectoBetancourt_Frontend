@@ -1,16 +1,16 @@
 import logo from '../assets/logo.png';
-import '../App.css';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { CerrarSesion } from '../utils/CerrarSesion.js';
+import '../App.jsx'
 
-function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir }) {
-  const manejarSalida = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userRole');
-    if (alSalir) {
-      alSalir();
-    } else {
-      window.location.href = '/';
-    }
-  };
+
+function NavbarInventario() {
+  const navigate = useNavigate();
+  function logout() {
+    CerrarSesion();
+    navigate('/', { replace: true });
+  }
+
 
   return (
     <aside className="sidebar offcanvas offcanvas-start show" tabIndex="-1" id="sidebarMenu">
@@ -21,30 +21,22 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
       </div>
 
       <nav className="sidebar-menu">
-        <button
-          type="button"
-          onClick={() => setVistaActual && setVistaActual('Inventario')}
-          className={`btn text-start text-white w-100 ${
-            vistaActiva === 'Inventario' ? 'active' : ''
-          }`}
-        >
-          <i className="fa-solid fa-boxes-stacked"></i> Inventario
+        <button  className='btn text-start text-white w-100'>
+          <li className="nav-item">
+            <NavLink className="nav-link" to="/Inventario">Inventario</NavLink>
+          </li>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setVistaActual && setVistaActual('Movimientos_Inventario')}
-          className={`btn text-start text-white w-100 ${
-            vistaActiva === 'Movimientos_Inventario' ? 'active' : ''
-          }`}
-        >
-          <i className="fa-solid fa-arrow-right-arrow-left"></i> Movimientos
+        <button className='btn text-start text-white w-100'>
+          <li className="nav-item">
+            <NavLink className="nav-link" to="/Movimientos_Inventario">Movimientos</NavLink>
+          </li>
         </button>
 
         <button
           type="button"
           className="btn btn-login-nav"
-          onClick={manejarSalida}
+          onClick={logout}
         >
           <i className="fa-solid fa-right-from-bracket"></i> Salir
         </button>
@@ -52,5 +44,4 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
     </aside >
   );
 }
-
 export default NavbarInventario;

@@ -208,13 +208,6 @@ function Landing() {
 
 
 function App() {
-  const location = useLocation();
-  const [movimientos, setMovimientos] = useState([]);
-
-  const registrarMovimiento = (movimiento) => {
-    setMovimientos((prev) => [movimiento, ...prev]);
-  };
-
   useEffect(() => {
     console.log('RUTA:', location.pathname);
   }, [location]);
@@ -231,6 +224,7 @@ function App() {
           </ProteccionPaginas>
         }
       />
+
       <Route
         path="/Pedidos"
         element={
@@ -239,6 +233,7 @@ function App() {
           </ProteccionPaginas>
         }
       />
+
       <Route
         path="/ProveedoresGestion"
         element={
@@ -247,14 +242,25 @@ function App() {
           </ProteccionPaginas>
         }
       />
+
       <Route
         path="/Inventario"
         element={
           <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
-            <Inventario onRegistrarMovimiento={registrarMovimiento} />
+            <Inventario />
           </ProteccionPaginas>
         }
       />
+
+      <Route
+        path="/Movimientos_Inventario"
+        element={
+          <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
+            <Movimientos />
+          </ProteccionPaginas>
+        }
+      />
+
       <Route
         path="/GestionClientes"
         element={
@@ -263,20 +269,6 @@ function App() {
           </ProteccionPaginas>
         }
       />
-       <Route
-        path="/Movimientos_Inventario"
-        element={
-          <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
-            <Movimientos
-              movimientos={movimientos}
-              onRegistrarMovimiento={registrarMovimiento}
-            />
-          </ProteccionPaginas>
-        }
-      />
-     
-     
-      
     </Routes>
   );
 }

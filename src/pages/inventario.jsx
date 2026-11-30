@@ -20,7 +20,23 @@ const OPCIONES_REPUESTOS = [
   "Bujía de Iridio"
 ];
 
+const getAuthHeaders = () => {
+  const token = localStorage.getItem("token"); // Cambia "token" si tu login usa otra clave
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
+const cerrarModalBootstrap = (modalId) => {
+  const modalEl = document.getElementById(modalId);
+  if (!modalEl) return;
+
+  if (window.bootstrap?.Modal) {
+    const instance = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    instance.hide();
+  } else {
+    const botonCerrar = modalEl.querySelector(".btn-close");
+    if (botonCerrar) botonCerrar.click();
+  }
+};
 
 const formatearPrecio = (valor) =>
   new Intl.NumberFormat('es-CO', {
@@ -51,7 +67,9 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
 
   const consultarP = async () => {
     try {
-      const respuesta = await axios.get(API_URL);
+      const respuesta = await axios.get(API_URL, {
+        headers: getAuthHeaders()
+      });
       const normalizados = (respuesta.data || []).map((p) => {
         const nombreProd = p.nombre ?? p.Lproducto ?? "";
         const cantNum = Number(p.cantidad) || 0;
@@ -101,11 +119,13 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
     };
 
     try {
-      const token = localStorage.getItem("token"); // Cambia "token" si tu login usa otra clave
       const respuesta = await axios.post(API_URL, payload, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        headers: getAuthHeaders()
       });
       const creado = respuesta.data || {};
+
+      // Refresca la lista desde el backend al instante
+      await consultarP();
 
       if (onRegistrarMovimiento) {
         onRegistrarMovimiento(
@@ -122,21 +142,9 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
       }
 
       setFormData({ id: "", nombre: "", cantidad: "", precio: "" });
-
-      const modalEl = document.getElementById("modalProducto");
-      const modalInstance = window.bootstrap?.Modal?.getInstance(modalEl);
-      if (modalInstance) {
-        modalInstance.hide();
-      } else {
-        const botonCerrar = document.querySelector("#modalProducto .btn-close");
-        if (botonCerrar) botonCerrar.click();
-      }
+      cerrarModalBootstrap("modalProducto");
 
       await Swal.fire("Éxito", "Producto creado correctamente", "success");
-
-      if (setVistaActual) {
-        setVistaActual("Movimientos");
-      }
     } catch (error) {
       console.error("Error al guardar producto:", error);
       Swal.fire("Error", "No se pudo crear el producto", "error");
@@ -168,7 +176,9 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
     };
 
     try {
-      await axios.put(`${API_URL}/${formData.id}`, payload);
+      await axios.put(`${API_URL}/${formData.id}`, payload, {
+        headers: getAuthHeaders()
+      });
       await consultarP();
 
       if (onRegistrarMovimiento) {
@@ -188,15 +198,7 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
       }
 
       setFormData({ id: "", nombre: "", cantidad: "", precio: "" });
-
-      const modalEl = document.getElementById("modalModificar");
-      const modalInstance = window.bootstrap?.Modal?.getInstance(modalEl);
-      if (modalInstance) {
-        modalInstance.hide();
-      } else {
-        const botonCerrar = document.querySelector("#modalModificar .btn-close");
-        if (botonCerrar) botonCerrar.click();
-      }
+      cerrarModalBootstrap("modalModificar");
 
       await Swal.fire("Éxito", "Producto actualizado correctamente", "success");
     } catch (error) {
@@ -208,7 +210,9 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
   const eliminarProducto = async (producto) => {
     if (window.confirm(`¿Desea eliminar este producto? ${producto.nombre}`)) {
       try {
-        await axios.delete(`${API_URL}/${producto.id}`);
+        await axios.delete(`${API_URL}/${producto.id}`, {
+          headers: getAuthHeaders()
+        });
         await consultarP();
 
         if (onRegistrarMovimiento) {
@@ -354,44 +358,44 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
                   </tr>
                 </thead>
                 <tbody>
-              {productosFiltrados.length === 0 ? (
-                <tr>
-                  <td colSpan="6" className="text-center py-4 text-muted">
-                    No se encontraron productos que coincidan con la búsqueda.
-                  </td>
-                </tr>
-              ) : (
-                productosFiltrados.map((prod, index) => (
-                  <tr key={prod.id ?? `prod-${index}`}>
-                    <td>{prod.id}</td>
-                    <td>{prod.nombre}</td>
-                    <td>{prod.cantidad}</td>
-                    <td>{formatearPrecio(prod.precio)}</td>
-                    <td>
-                      <span className={`badge ${prod.claseBadge}`}>
-                        {prod.estado}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-sm btn-warning me-2"
-                        data-bs-toggle="modal"
-                        data-bs-target="#modalModificar"
-                        onClick={() => prepararModificacion(prod)}
-                      >
-                        <i className="fa-solid fa-pen-to-square"></i>
-                      </button>
-                      <button
-                        className="btn btn-sm btn-outline-danger me-2"
-                        onClick={() => eliminarProducto(prod)}
-                      >
-                        <i className="fa-solid fa-trash"></i>
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
+                  {productosFiltrados.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="text-center py-4 text-muted">
+                        No se encontraron productos que coincidan con la búsqueda.
+                      </td>
+                    </tr>
+                  ) : (
+                    productosFiltrados.map((prod, index) => (
+                      <tr key={prod.id ?? `prod-${index}`}>
+                        <td>{prod.id}</td>
+                        <td>{prod.nombre}</td>
+                        <td>{prod.cantidad}</td>
+                        <td>{formatearPrecio(prod.precio)}</td>
+                        <td>
+                          <span className={`badge ${prod.claseBadge}`}>
+                            {prod.estado}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            className="btn btn-sm btn-warning me-2"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalModificar"
+                            onClick={() => prepararModificacion(prod)}
+                          >
+                            <i className="fa-solid fa-pen-to-square"></i>
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline-danger me-2"
+                            onClick={() => eliminarProducto(prod)}
+                          >
+                            <i className="fa-solid fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
               </table>
             </div>
           </main>
