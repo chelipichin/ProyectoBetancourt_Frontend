@@ -1,11 +1,12 @@
 import logo from '../assets/logo.png';
-import '../App.css';
-import { CerrarSesion } from '../utils/CerrarSesion.js';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { CerrarSesion } from '../utils/CerrarSesion.js';
+import '../App.jsx'
 
-function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir }) {
+
+function NavbarInventario() {
   const navigate = useNavigate();
-   function logout() {
+  function logout() {
     CerrarSesion();
     navigate('/', { replace: true });
   }
@@ -20,34 +21,27 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
       </div>
 
       <nav className="sidebar-menu">
-        <button
-          type="button"
-          onClick={() => setVistaActual && setVistaActual('Inventario')}
-          className={`btn text-start text-white w-100 ${
-            vistaActiva === 'Inventario' ? 'active' : ''
-          }`}
-        >
-          <i className="fa-solid fa-boxes-stacked"></i> Inventario
+        <button  className='btn text-start text-white w-100'>
+          <li className="nav-item">
+            <NavLink className="nav-link" to="/Inventario">Inventario</NavLink>
+          </li>
+        </button>
+
+        <button className='btn text-start text-white w-100'>
+          <li className="nav-item">
+            <NavLink className="nav-link" to="/Movimientos_Inventario">Movimientos</NavLink>
+          </li>
         </button>
 
         <button
           type="button"
-          onClick={() => setVistaActual && setVistaActual('Movimientos_Inventario')}
-          className={`btn text-start text-white w-100 ${
-            vistaActiva === 'Movimientos_Inventario' ? 'active' : ''
-          }`}
+          className="btn btn-login-nav"
+          onClick={logout}
         >
-          <i className="fa-solid fa-arrow-right-arrow-left"></i> Movimientos
+          <i className="fa-solid fa-right-from-bracket"></i> Salir
         </button>
-
-       <li className="nav-item ms-2">
-              <button className="btn btn-login-nav" onClick={logout}>
-                Cerrar Sesion
-              </button>
-            </li>
       </nav>
     </aside >
   );
 }
-
 export default NavbarInventario;

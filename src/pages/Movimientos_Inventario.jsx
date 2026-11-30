@@ -1,6 +1,72 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import axios from "axios";
 import NavbarInventario from "../components/NavbarInventario";
 import "../css/Movimientos.css";
+
+const MOVIMIENTOS_API_URL = "http://localhost:8080/api/v1/movimientos";
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem("token"); // Cambia "token" si tu login usa otra clave
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+/**
+ * Normaliza un registro proveniente del backend (MovimientosResponseDTO)
+ * o un objeto armado en frontend al formato esperado por el dashboard.
+ */
+function normalizarMovimiento(raw, index = 0) {
+  const fechaRaw = raw.fecha || raw.fechaRegistro || new Date().toISOString();
+  const fechaObj = new Date(fechaRaw);
+  const fechaValida = !Number.isNaN(fechaObj.getTime());
+
+  const fechaEstipulada =
+    raw.fechaEstipulada ||
+    (fechaValida
+      ? fechaObj.toISOString().slice(0, 10)
+      : String(fechaRaw).slice(0, 10));
+
+  const fechaRegistro =
+    raw.fechaRegistro ||
+    (fechaValida
+      ? `${fechaObj.toISOString().slice(0, 10)} ${fechaObj
+          .toTimeString()
+          .slice(0, 5)}`
+      : String(fechaRaw));
+
+  const tipoBackend = String(raw.tipo || "Ajuste").toUpperCase();
+  let tipo = raw.tipo || "Ajuste";
+  if (tipoBackend === "CREACION" || tipoBackend === "ENTRADA") {
+    tipo = "Entrada";
+  } else if (tipoBackend === "ELIMINACION" || tipoBackend === "SALIDA") {
+    tipo = "Salida";
+  } else if (tipoBackend === "ACTUALIZACION" || tipoBackend === "AJUSTE") {
+    tipo = "Ajuste";
+  }
+
+  const cantidadAbs = Math.abs(Number(raw.cantidad ?? 0));
+
+  return {
+    id: raw.id ?? `MOV-${index + 1}`,
+    fechaEstipulada,
+    fechaRegistro,
+    tipo,
+    motivo:
+      raw.motivo ||
+      (tipoBackend === "CREACION"
+        ? "Registro de nuevo producto"
+        : tipoBackend === "ACTUALIZACION"
+        ? "Modificación de producto"
+        : tipoBackend === "ELIMINACION"
+        ? "Eliminación de producto"
+        : "Movimiento de inventario"),
+    productoId: raw.productoId ?? "—",
+    productoNombre: raw.productoNombre ?? raw.nombreProducto ?? "Producto",
+    cantidad: cantidadAbs,
+    responsable: raw.responsable || "Administrador",
+    estado: raw.estado || "Activo",
+    observaciones: raw.observaciones || raw.detalle || "—"
+  };
+}
 
 /**
  * Regla de negocio al registrar acciones desde Productos:
@@ -98,12 +164,15 @@ export function construirMovimientoPorAccionProducto({
 }
 
 export default function Movimientos({
-  movimientos = [],
+  movimientos: movimientosProp = [],
   onRegistrarMovimiento,
   setVistaActual,
   alSalir
 }) {
-  // Filtros (Requerimiento 5)
+  const [movimientosApi, setMovimientosApi] = useState([]);
+  const [cargando, setCargando] = useState(false);
+
+  // Filtros
   const [fechaInicial, setFechaInicial] = useState("");
   const [fechaFinal, setFechaFinal] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState("Todos");
@@ -117,6 +186,43 @@ export default function Movimientos({
   const [movimientoSeleccionado, setMovimientoSeleccionado] = useState(null);
   const [modalReporteAbierto, setModalReporteAbierto] = useState(false);
   const [mensajeSistema, setMensajeSistema] = useState(null);
+
+  const consultarMovimientos = useCallback(async () => {
+    setCargando(true);
+    try {
+      const resp = await axios.get(MOVIMIENTOS_API_URL, {
+        headers: getAuthHeaders()
+      });
+      const lista = Array.isArray(resp.data) ? resp.data : [];
+      setMovimientosApi(lista.map((item, idx) => normalizarMovimiento(item, idx)));
+    } catch (error) {
+      console.error("Error al consultar movimientos desde API:", error);
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    consultarMovimientos();
+  }, [consultarMovimientos]);
+
+  // Combina registros de la API y cualquier movimiento local pasado por props
+  const movimientos = useMemo(() => {
+    const combinados = [
+      ...movimientosApi,
+      ...(Array.isArray(movimientosProp)
+        ? movimientosProp.map((item, idx) => normalizarMovimiento(item, idx))
+        : [])
+    ];
+
+    const vistos = new Set();
+    return combinados.filter((mov) => {
+      const clave = `${mov.id}-${mov.fechaRegistro}-${mov.productoId}-${mov.cantidad}`;
+      if (vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    });
+  }, [movimientosApi, movimientosProp]);
 
   // Validación fecha inicial <= fecha final
   const errorRangoFechas = useMemo(() => {
@@ -200,17 +306,14 @@ export default function Movimientos({
     setMensajeSistema(null);
   };
 
-  // Requerimiento 6: Comprobante PDF individual (solo lectura)
   const handleDescargarPdfIndividual = (mov) => {
     const nombreArchivo = `Movimiento_${mov.id}_${mov.fechaEstipulada}.pdf`;
-    // TODO: Conectar a endpoint Spring Boot GET /api/movimientos/{id}/pdf
     setMensajeSistema({
       tipo: "ok",
       texto: `Comprobante listo para descarga (solo lectura): ${nombreArchivo}`
     });
   };
 
-  // Requerimiento 6: Reporte consolidado PDF por rango y filtros activos
   const handleGenerarReporteConsolidado = (e) => {
     e.preventDefault();
     if (!fechaInicial || !fechaFinal) {
@@ -235,7 +338,6 @@ export default function Movimientos({
     }
 
     const nombreReporte = `Reporte_Movimientos_${fechaInicial}_a_${fechaFinal}.pdf`;
-    // TODO: Conectar a endpoint Spring Boot GET /api/movimientos/reporte-pdf
     setModalReporteAbierto(false);
     setMensajeSistema({
       tipo: "ok",
@@ -243,12 +345,17 @@ export default function Movimientos({
     });
   };
 
-  if (typeof window !== "undefined" && onRegistrarMovimiento) {
-    window.__registrarMovimientoInventario = onRegistrarMovimiento;
+  if (typeof window !== "undefined") {
+    window.__refrescarMovimientosInventario = consultarMovimientos;
+    if (onRegistrarMovimiento) {
+      window.__registrarMovimientoInventario = (mov) => {
+        onRegistrarMovimiento(mov);
+        consultarMovimientos();
+      };
+    }
   }
 
   return (
-    
     <div className="d-flex">
       <NavbarInventario
         setVistaActual={setVistaActual}
@@ -268,7 +375,7 @@ export default function Movimientos({
           </div>
 
           <div className="mov-card mov-kpi-card">
-            <div className="mov-kpi-icon"></div>
+            <div className="mov-kpi-icon">+</div>
             <div>
               <div className="mov-kpi-value">{resumen.totalEntradas}</div>
               <div className="mov-kpi-label">Unidades entradas (válidas)</div>
@@ -276,7 +383,7 @@ export default function Movimientos({
           </div>
 
           <div className="mov-card mov-kpi-card">
-            <div className="mov-kpi-icon"></div>
+            <div className="mov-kpi-icon">-</div>
             <div>
               <div className="mov-kpi-value">{resumen.totalSalidas}</div>
               <div className="mov-kpi-label">Unidades salidas (válidas)</div>
@@ -288,13 +395,23 @@ export default function Movimientos({
         <section className="mov-card mov-panel">
           <div className="mov-panel-header">
             <h1>Movimientos</h1>
-            <button
-              type="button"
-              className="mov-btn-primary"
-              onClick={() => setModalReporteAbierto(true)}
-            >
-              + Reporte PDF
-            </button>
+            <div className="d-flex gap-2">
+              <button
+                type="button"
+                className="mov-btn-secondary"
+                onClick={consultarMovimientos}
+                disabled={cargando}
+              >
+                {cargando ? "Actualizando..." : "Actualizar"}
+              </button>
+              <button
+                type="button"
+                className="mov-btn-primary"
+                onClick={() => setModalReporteAbierto(true)}
+              >
+                + Reporte PDF
+              </button>
+            </div>
           </div>
 
           <div className="mov-filters-bar">
@@ -374,7 +491,7 @@ export default function Movimientos({
           )}
         </section>
 
-        {/* Tabla vacía al inicio (sin datos inventados) */}
+        {/* Tabla de movimientos */}
         <section className="mov-table-wrapper">
           <table className="mov-table">
             <thead>
@@ -396,6 +513,8 @@ export default function Movimientos({
                   <td colSpan="9" className="mov-empty-row">
                     {errorRangoFechas
                       ? errorRangoFechas
+                      : cargando
+                      ? "Cargando movimientos..."
                       : movimientos.length === 0
                       ? "Aún no hay movimientos registrados. Agrega, modifica o elimina un producto para registrar movimientos."
                       : "No se encontraron movimientos para los criterios seleccionados."}
@@ -440,7 +559,7 @@ export default function Movimientos({
                         title="Ver detalle"
                         onClick={() => setMovimientoSeleccionado(mov)}
                       >
-                        
+                        Ver
                       </button>
                       <button
                         type="button"
@@ -448,7 +567,7 @@ export default function Movimientos({
                         title="Descargar comprobante PDF"
                         onClick={() => handleDescargarPdfIndividual(mov)}
                       >
-                        
+                        PDF
                       </button>
                     </td>
                   </tr>
