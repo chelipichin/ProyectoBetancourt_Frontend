@@ -49,7 +49,7 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
           <i className="fa-solid fa-right-from-bracket"></i> Salir
         </button>
       </nav>
-    </aside>
+    </aside >
   );
 }
 

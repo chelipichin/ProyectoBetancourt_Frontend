@@ -8,7 +8,7 @@ import Pedidos from './pages/Pedidos.jsx';
 import Proveedores from './pages/Proveedores.jsx';
 import Inventario from './pages/inventario.jsx';
 import GestionClientes from './pages/GestionClientes.jsx';
-
+import Movimientos from './pages/Movimientos_Inventario.jsx';
 import ProteccionPaginas from './components/RutasProtegidas.jsx';
 
 
@@ -209,6 +209,11 @@ function Landing() {
 
 function App() {
   const location = useLocation();
+  const [movimientos, setMovimientos] = useState([]);
+
+  const registrarMovimiento = (movimiento) => {
+    setMovimientos((prev) => [movimiento, ...prev]);
+  };
 
   useEffect(() => {
     console.log('RUTA:', location.pathname);
@@ -246,7 +251,7 @@ function App() {
         path="/Inventario"
         element={
           <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
-            <Inventario />
+            <Inventario onRegistrarMovimiento={registrarMovimiento} />
           </ProteccionPaginas>
         }
       />
@@ -258,8 +263,20 @@ function App() {
           </ProteccionPaginas>
         }
       />
-
-      <Route path="*" element={<Navigate to="/" replace />} />
+       <Route
+        path="/Movimientos_Inventario"
+        element={
+          <ProteccionPaginas rolesPermitidos={['ADMINISTRATIVO']}>
+            <Movimientos
+              movimientos={movimientos}
+              onRegistrarMovimiento={registrarMovimiento}
+            />
+          </ProteccionPaginas>
+        }
+      />
+     
+     
+      
     </Routes>
   );
 }

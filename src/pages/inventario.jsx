@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import Swal from 'sweetalert2';
 import '../css/Inventario.css';
 import NavbarInventario from '../components/NavbarInventario';
 import { construirMovimientoPorAccionProducto } from './Movimientos_Inventario';
@@ -19,6 +20,15 @@ const OPCIONES_REPUESTOS = [
   "Bujía de Iridio"
 ];
 
+
+
+const formatearPrecio = (valor) =>
+  new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0
+  }).format(Number(valor) || 0);
+
 const obtenerEstadoYBadge = (cantidadNum) => {
   if (cantidadNum === 0) {
     return { estado: "Sin Stock", claseBadge: "bg-danger" };
@@ -27,15 +37,6 @@ const obtenerEstadoYBadge = (cantidadNum) => {
     return { estado: "Bajo Stock", claseBadge: "bg-warning text-dark" };
   }
   return { estado: "Activo", claseBadge: "bg-success" };
-};
-
-const formatearPrecio = (precio) => {
-  const valor = Number(precio) || 0;
-  return new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0
-  }).format(valor);
 };
 
 function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
@@ -81,13 +82,17 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
     });
   };
 
-  const handleSubmit = async (e) => {
+  const crearProducto = async (e) => {
     e.preventDefault();
+    if (!formData.nombre.trim()) {
+      Swal.fire("Campo requerido", "Seleccione un producto", "warning");
+      return;
+    }
+
     const cantidadNum = parseInt(formData.cantidad, 10) || 0;
     const precioNum = parseFloat(formData.precio) || 0;
     const { estado, claseBadge } = obtenerEstadoYBadge(cantidadNum);
 
-    // Deja que PostgreSQL/Hibernate genere el ID o envía si tu backend lo requiere
     const payload = {
       nombre: formData.nombre,
       cantidad: cantidadNum,
@@ -96,9 +101,11 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
     };
 
     try {
-      const respuesta = await axios.post(API_URL, payload);
+      const token = localStorage.getItem("token"); // Cambia "token" si tu login usa otra clave
+      const respuesta = await axios.post(API_URL, payload, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       const creado = respuesta.data || {};
-      await consultarP();
 
       if (onRegistrarMovimiento) {
         onRegistrarMovimiento(
@@ -116,10 +123,23 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
 
       setFormData({ id: "", nombre: "", cantidad: "", precio: "" });
 
-      const botonCerrar = document.querySelector("#modalProducto .btn-close");
-      if (botonCerrar) botonCerrar.click();
+      const modalEl = document.getElementById("modalProducto");
+      const modalInstance = window.bootstrap?.Modal?.getInstance(modalEl);
+      if (modalInstance) {
+        modalInstance.hide();
+      } else {
+        const botonCerrar = document.querySelector("#modalProducto .btn-close");
+        if (botonCerrar) botonCerrar.click();
+      }
+
+      await Swal.fire("Éxito", "Producto creado correctamente", "success");
+
+      if (setVistaActual) {
+        setVistaActual("Movimientos");
+      }
     } catch (error) {
       console.error("Error al guardar producto:", error);
+      Swal.fire("Error", "No se pudo crear el producto", "error");
     }
   };
 
@@ -169,10 +189,19 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
 
       setFormData({ id: "", nombre: "", cantidad: "", precio: "" });
 
-      const botonCerrar = document.querySelector("#modalModificar .btn-close");
-      if (botonCerrar) botonCerrar.click();
+      const modalEl = document.getElementById("modalModificar");
+      const modalInstance = window.bootstrap?.Modal?.getInstance(modalEl);
+      if (modalInstance) {
+        modalInstance.hide();
+      } else {
+        const botonCerrar = document.querySelector("#modalModificar .btn-close");
+        if (botonCerrar) botonCerrar.click();
+      }
+
+      await Swal.fire("Éxito", "Producto actualizado correctamente", "success");
     } catch (error) {
       console.error("Error al actualizar producto:", error);
+      Swal.fire("Error", "No se pudo actualizar el producto", "error");
     }
   };
 
@@ -199,7 +228,7 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
         }
       } catch (error) {
         console.error("Error al eliminar:", error);
-        alert("Ocurrió un error al eliminar.");
+        Swal.fire("Error", "Ocurrió un error al eliminar el producto", "error");
       }
     }
   };
@@ -325,44 +354,44 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {productosFiltrados.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="text-center py-4 text-muted">
-                        No se encontraron productos que coincidan con la búsqueda.
-                      </td>
-                    </tr>
-                  ) : (
-                    productosFiltrados.map((prod) => (
-                      <tr key={prod.id}>
-                        <td>{prod.id}</td>
-                        <td>{prod.nombre}</td>
-                        <td>{prod.cantidad}</td>
-                        <td>{formatearPrecio(prod.precio)}</td>
-                        <td>
-                          <span className={`badge ${prod.claseBadge}`}>
-                            {prod.estado}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            className="btn btn-sm btn-warning me-2"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modalModificar"
-                            onClick={() => prepararModificacion(prod)}
-                          >
-                            <i className="fa-solid fa-pen-to-square"></i>
-                          </button>
-                          <button
-                            className="btn btn-sm btn-outline-danger me-2"
-                            onClick={() => eliminarProducto(prod)}
-                          >
-                            <i className="fa-solid fa-trash"></i>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
+              {productosFiltrados.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="text-center py-4 text-muted">
+                    No se encontraron productos que coincidan con la búsqueda.
+                  </td>
+                </tr>
+              ) : (
+                productosFiltrados.map((prod, index) => (
+                  <tr key={prod.id ?? `prod-${index}`}>
+                    <td>{prod.id}</td>
+                    <td>{prod.nombre}</td>
+                    <td>{prod.cantidad}</td>
+                    <td>{formatearPrecio(prod.precio)}</td>
+                    <td>
+                      <span className={`badge ${prod.claseBadge}`}>
+                        {prod.estado}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        className="btn btn-sm btn-warning me-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalModificar"
+                        onClick={() => prepararModificacion(prod)}
+                      >
+                        <i className="fa-solid fa-pen-to-square"></i>
+                      </button>
+                      <button
+                        className="btn btn-sm btn-outline-danger me-2"
+                        onClick={() => eliminarProducto(prod)}
+                      >
+                        <i className="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
               </table>
             </div>
           </main>
@@ -380,7 +409,7 @@ function Inventario({ setVistaActual, onRegistrarMovimiento, alSalir }) {
               <button type="button" className="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div className="modal-body">
-              <form id="formProducto" onSubmit={handleSubmit}>
+              <form id="formProducto" onSubmit={crearProducto}>
                 <div className="mb-3">
                   <select
                     name="nombre"
