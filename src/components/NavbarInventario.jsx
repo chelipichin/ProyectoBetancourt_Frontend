@@ -33,9 +33,9 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
 
         <button
           type="button"
-          onClick={() => setVistaActual && setVistaActual('Movimientos')}
+          onClick={() => setVistaActual && setVistaActual('Movimientos_Inventario')}
           className={`btn text-start text-white w-100 ${
-            vistaActiva === 'Movimientos' ? 'active' : ''
+            vistaActiva === 'Movimientos_Inventario' ? 'active' : ''
           }`}
         >
           <i className="fa-solid fa-arrow-right-arrow-left"></i> Movimientos
