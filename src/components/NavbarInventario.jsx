@@ -1,16 +1,15 @@
 import logo from '../assets/logo.png';
 import '../App.css';
+import { CerrarSesion } from '../utils/CerrarSesion.js';
+import { NavLink, useNavigate } from 'react-router-dom';
 
 function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir }) {
-  const manejarSalida = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userRole');
-    if (alSalir) {
-      alSalir();
-    } else {
-      window.location.href = '/';
-    }
-  };
+  const navigate = useNavigate();
+   function logout() {
+    CerrarSesion();
+    navigate('/', { replace: true });
+  }
+
 
   return (
     <aside className="sidebar offcanvas offcanvas-start show" tabIndex="-1" id="sidebarMenu">
@@ -41,13 +40,11 @@ function NavbarInventario({ setVistaActual, vistaActiva = 'Inventario', alSalir 
           <i className="fa-solid fa-arrow-right-arrow-left"></i> Movimientos
         </button>
 
-        <button
-          type="button"
-          className="btn btn-login-nav"
-          onClick={manejarSalida}
-        >
-          <i className="fa-solid fa-right-from-bracket"></i> Salir
-        </button>
+       <li className="nav-item ms-2">
+              <button className="btn btn-login-nav" onClick={logout}>
+                Cerrar Sesion
+              </button>
+            </li>
       </nav>
     </aside >
   );

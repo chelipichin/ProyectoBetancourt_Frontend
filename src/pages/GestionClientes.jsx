@@ -7,7 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import '../css/Clientes.css';
 import { CerrarSesion } from '../utils/CerrarSesion.js';
 
-const API_CLIENTES = "http://localhost:8080/api/clientes";
+const API_BASE = "http://localhost:8080/api";
+const API_CLIENTES = `${API_BASE}/clientes`;
+const API_VEHICULOS = `${API_BASE}/vehiculos`;
 
 const ICONO_EXITO_SVG = `
     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -46,7 +48,6 @@ function GestionClientes({ alSalir }) {
         return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
     };
 
-    // Cargar clientes (con sus vehículos anidados) desde Spring Boot
     const obtenerDatos = async () => {
         try {
             const resp = await axios.get(API_CLIENTES, obtenerConfigAuth());
@@ -144,7 +145,6 @@ function GestionClientes({ alSalir }) {
 
         const placaNormalizada = formData.placa ? formData.placa.trim().toUpperCase() : '';
 
-        // Validar si la placa ya existe en otro vehículo registrado
         const existePlaca = filasTabla.some(
             ({ vehiculo }) =>
                 vehiculo &&
@@ -161,13 +161,17 @@ function GestionClientes({ alSalir }) {
 
         setCarga(true);
 
-        const payload = {
+        // Solo datos del cliente (sin placa) para que ClientesServiceImpl no cree el vehículo duplicado
+        const payloadCliente = {
             cedula: formData.cedula,
             nombre: formData.nombre,
             apellido: formData.apellido,
             telefono: formData.telefono,
             correo: formData.correo,
-            estado: formData.estado || 'ACTIVO',
+            estado: formData.estado || 'ACTIVO'
+        };
+
+        const payloadVehiculo = {
             tipoVehiculo: formData.tipoVehiculo,
             placa: placaNormalizada,
             marca: formData.marca,
@@ -179,14 +183,33 @@ function GestionClientes({ alSalir }) {
             const config = obtenerConfigAuth();
 
             if (formData.id === null) {
-                await axios.post(API_CLIENTES, payload, config);
+                let clienteIdObjetivo = clienteExistenteBloqueado?.id || null;
+
+                if (!clienteIdObjetivo) {
+                    const respCliente = await axios.post(API_CLIENTES, payloadCliente, config);
+                    clienteIdObjetivo = respCliente.data?.id;
+                }
+
+                await axios.post(API_VEHICULOS, {
+                    ...payloadVehiculo,
+                    clienteId: clienteIdObjetivo
+                }, config);
+
                 Swal.fire({
                     title: "Registro Guardado",
                     text: "Cliente y vehículo registrados correctamente.",
                     iconHtml: ICONO_EXITO_SVG
                 });
             } else {
-                await axios.put(`${API_CLIENTES}/${formData.id}`, payload, config);
+                await axios.put(`${API_CLIENTES}/${formData.id}`, payloadCliente, config);
+
+                if (formData.vehiculoId) {
+                    await axios.put(`${API_VEHICULOS}/${formData.vehiculoId}`, {
+                        ...payloadVehiculo,
+                        clienteId: formData.id
+                    }, config);
+                }
+
                 Swal.fire({
                     title: "Registro Actualizado",
                     text: "Datos actualizados correctamente.",
@@ -223,7 +246,7 @@ function GestionClientes({ alSalir }) {
             const config = obtenerConfigAuth();
 
             if (vehiculo?.id) {
-                await axios.delete(`http://localhost:8080/api/vehiculos/${vehiculo.id}`, config);
+                await axios.delete(`${API_VEHICULOS}/${vehiculo.id}`, config);
             }
 
             const vehiculosRestantes = filasTabla.filter(
